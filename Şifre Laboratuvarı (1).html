@@ -1,0 +1,1133 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Şifre Laboratuvarı</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Kriptografi ve siber güvenlik R&D aracı, dört modül: Sezar/Vigenère/Rail Fence gibi klasik şifreleri şifreler-çözer ve anahtarsız kırar (frekans analizi, Index of Coincidence); AES-256-GCM/CBC'de gerçek şifreleme ve deşifreleme yapar (Web Crypto API); SHA-256/384/512 özet ve HMAC hesaplar; saniyede ~1200 rastgele parola veya geçiş parolası üretir. Koyu, terminal/laboratuvar temalı bir arayüzle paneller halinde sunulur.">
+<style>
+/*
+  Layout: three-panel "lab bench" — a left rail of tool tabs, a main workbench
+  with input/output consoles, and a live readout strip along the bottom of
+  each tool showing throughput/metrics. Monospace-forward, instrument-panel feel.
+*/
+:root {
+  --bg: #0b0f0d;
+  --panel: #101512;
+  --panel-raised: #151c18;
+  --line: #22302a;
+  --fg: #d9e8e0;
+  --fg-dim: #86a399;
+  --accent: #5ee6a8;
+  --accent-dim: #2e7a5a;
+  --warn: #e6c75e;
+  --danger: #e65e5e;
+  --font-display: 'JetBrains Mono', 'Space Grotesk', monospace;
+  --font-body: 'IBM Plex Sans', Inter, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f2f5f2;
+  --panel: #ffffff;
+  --panel-raised: #eaf0ec;
+  --line: #ccdad2;
+  --fg: #11201a;
+  --fg-dim: #4a6358;
+  --accent: #157a4f;
+  --accent-dim: #8fd6b6;
+  --warn: #8a6d12;
+  --danger: #a3302a;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+body {
+  background:
+    radial-gradient(circle at 1.5px 1.5px, color-mix(in srgb, var(--fg) 7%, transparent) 1px, transparent 0) 0 0/22px 22px,
+    var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+a { color: var(--accent); }
+
+.shell { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+header.top {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 24px;
+  border-bottom: 1px solid var(--line); padding-bottom: 16px;
+}
+header.top .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+header.top .mark {
+  flex: none; width: 36px; height: 36px; border-radius: 8px; background: var(--panel-raised);
+  border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
+}
+header.top .mark svg { width: 20px; height: 20px; }
+header.top .titleblock { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+header.top h1 {
+  font-family: var(--font-display); font-size: 1.4rem; font-weight: 700; margin: 0;
+  letter-spacing: 0.01em; line-height: 1.1;
+}
+header.top .eyebrow {
+  font-family: var(--font-mono); font-size: 0.66rem; color: var(--accent);
+  text-transform: uppercase; letter-spacing: 0.12em; font-weight: 600;
+}
+header.top .statusline {
+  display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+  font-family: var(--font-mono); font-size: 0.72rem; color: var(--fg-dim);
+}
+header.top .statusline .item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+header.top .statusline .led {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none;
+  box-shadow: 0 0 6px var(--accent);
+}
+header.top .sub { font-size: 0.85rem; color: var(--fg-dim); max-width: 40ch; text-align: right; }
+@media (max-width: 720px) { header.top .sub { text-align: left; max-width: 100%; } }
+
+nav.tabs {
+  display: flex; gap: 6px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--line); padding-bottom: 10px;
+}
+nav.tabs button {
+  font-family: var(--font-mono); font-size: 0.82rem; letter-spacing: 0.02em;
+  background: var(--panel); color: var(--fg-dim); border: 1px solid var(--line);
+  padding: 9px 14px 9px 12px; border-radius: 6px; cursor: pointer; transition: all .15s ease;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+nav.tabs button svg { width: 15px; height: 15px; flex: none; opacity: 0.8; }
+nav.tabs button:hover { color: var(--fg); border-color: var(--accent-dim); }
+nav.tabs button.active { color: var(--bg); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+nav.tabs button.active svg { opacity: 1; }
+nav.tabs button:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 22px; display: flex; flex-direction: column; gap: 16px;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--fg) 4%, transparent), 0 12px 32px -20px color-mix(in srgb, #000 70%, transparent);
+}
+.panel[hidden] { display: none !important; }
+
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.panel h2 {
+  font-family: var(--font-display); font-size: 1.05rem; margin: 0; display: flex; align-items: center; gap: 10px;
+}
+.panel h2 .icon {
+  width: 30px; height: 30px; border-radius: 7px; background: var(--panel-raised); border: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: center; flex: none;
+}
+.panel h2 .icon svg { width: 16px; height: 16px; color: var(--accent); }
+.panel .eyebrow {
+  font-family: var(--font-mono); font-size: 0.66rem; color: var(--fg-dim); text-transform: uppercase;
+  letter-spacing: 0.1em; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; white-space: nowrap;
+}
+.panel p.desc { margin: -8px 0 0; font-size: 0.85rem; color: var(--fg-dim); max-width: 70ch; line-height: 1.55; }
+
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.field label { font-family: var(--font-mono); font-size: 0.72rem; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.field input[type="text"], .field input[type="number"], .field select, .field textarea {
+  background: var(--panel-raised); color: var(--fg); border: 1px solid var(--line); border-radius: 6px;
+  padding: 10px 12px; font-family: var(--font-mono); font-size: 0.9rem; width: 100%; min-width: 0;
+}
+.field textarea { resize: vertical; min-height: 90px; line-height: 1.5; }
+.field input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+.checkrow { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--fg); }
+
+.btnrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+button.action {
+  font-family: var(--font-mono); font-size: 0.85rem; font-weight: 600; letter-spacing: 0.02em;
+  background: var(--accent); color: #06130d; border: none; border-radius: 6px;
+  padding: 11px 18px; cursor: pointer; transition: transform .1s ease, filter .15s ease;
+}
+button.action:hover { filter: brightness(1.08); }
+button.action:active { transform: translateY(1px); }
+button.action.secondary { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+button.action.secondary:hover { border-color: var(--accent-dim); color: var(--accent); }
+button.action.danger { background: var(--danger); color: #1a0505; }
+button.action:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+
+.console {
+  background: var(--panel-raised); border: 1px solid var(--line); border-radius: 8px;
+  padding: 14px; font-family: var(--font-mono); font-size: 0.85rem; white-space: pre-wrap;
+  word-break: break-word; max-height: 320px; overflow-y: auto; overflow-x: auto; min-width: 0;
+}
+.console.empty { color: var(--fg-dim); font-style: italic; }
+.console .hit { color: var(--accent); font-weight: 700; }
+
+.metric-strip { display: flex; flex-wrap: wrap; gap: 10px; }
+.metric {
+  background: var(--panel-raised); border: 1px solid var(--line); border-radius: 8px;
+  padding: 10px 14px; min-width: 110px; flex: 1 1 110px;
+}
+.metric .k { font-family: var(--font-mono); font-size: 0.68rem; color: var(--fg-dim); text-transform: uppercase; letter-spacing: 0.06em; }
+.metric .v { font-family: var(--font-mono); font-size: 1.25rem; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.metric .v.small { font-size: 0.95rem; color: var(--fg); }
+
+.results-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table.results { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.82rem; min-width: 480px; }
+table.results th, table.results td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+table.results th { color: var(--fg-dim); font-weight: 600; text-transform: uppercase; font-size: 0.68rem; letter-spacing: 0.05em; background: var(--panel-raised); position: sticky; top: 0; }
+table.results tr:last-child td { border-bottom: none; }
+table.results tr.best { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+table.results td.copy-cell { cursor: pointer; }
+table.results td.copy-cell:hover { color: var(--accent); }
+
+.badge { font-family: var(--font-mono); font-size: 0.68rem; padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor; }
+.badge.ok { color: var(--accent); }
+.badge.warn { color: var(--warn); }
+.badge.err { color: var(--danger); }
+
+.pwd-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px;
+  max-height: 340px; overflow-y: auto; padding: 4px;
+}
+.pwd-chip {
+  font-family: var(--font-mono); font-size: 0.82rem; background: var(--panel-raised);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+  transition: border-color .1s ease;
+}
+.pwd-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+footer.note {
+  font-size: 0.78rem; color: var(--fg-dim); border-top: 1px solid var(--line); padding-top: 14px;
+  display: flex; flex-wrap: wrap; gap: 6px 16px;
+}
+
+@media (max-width: 560px) {
+  header.top h1 { font-size: 1.25rem; }
+  .field-row { grid-template-columns: 1fr; }
+}
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+
+<div class="shell">
+
+  <header class="top">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="1.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="15.3" r="1.3" fill="var(--accent)" stroke="none"/></svg>
+      </div>
+      <div class="titleblock">
+        <span class="eyebrow">Kriptanaliz ARGE Kiti</span>
+        <h1>Şifre Laboratuvarı</h1>
+        <div class="statusline">
+          <span class="item"><span class="led"></span>SubtleCrypto: Hazır</span>
+          <span class="item"><span class="led"></span>CSPRNG: Aktif</span>
+          <span class="item"><span class="led"></span>v1.1</span>
+        </div>
+      </div>
+    </div>
+    <div class="sub">Klasik kriptanaliz, gerçek AES-256 şifreleme/deşifreleme, özet/HMAC ve yüksek hızlı parola üretimi. Tüm işlemler yerel olarak çalışır.</div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Araçlar">
+    <button type="button" class="active" data-tab="classic" role="tab" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M8 9h5M8 15h5"/></svg>
+      Klasik Şifre Çözücü
+    </button>
+    <button type="button" data-tab="aes" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="1.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      AES-256 Çözücü
+    </button>
+    <button type="button" data-tab="gen" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+      Parola Üreteci
+    </button>
+    <button type="button" data-tab="hash" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14M5 15h14M10 3 7 21M17 3l-3 18"/></svg>
+      Özet &amp; HMAC
+    </button>
+  </nav>
+
+  <!-- CLASSIC CIPHER PANEL -->
+  <section class="panel" id="panel-classic" role="tabpanel">
+    <div class="panel-head">
+      <h2><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M8 9h5M8 15h5"/></svg></span> Sezar &amp; Vigenère Çözücü</h2>
+      <span class="eyebrow">Modül 01 · Klasik Kriptanaliz</span>
+    </div>
+    <p class="desc">Şifreli metni yapıştırın. Anahtar biliniyorsa doğrudan çözer; bilinmiyorsa Sezar için 26 kaydırmanın tamamını dener ve İngilizce/Türkçe harf frekans analiziyle en olası sonucu işaretler. Vigenère için anahtar zorunludur.</p>
+
+    <div class="field-row">
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="c-input">Şifreli Metin</label>
+        <textarea id="c-input" spellcheck="false">WKH TXLFN EURZQ IRA MXPSV RYHU WKH ODCB GRJ</textarea>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="c-method">Yöntem</label>
+        <select id="c-method">
+          <option value="caesar">Sezar (Caesar)</option>
+          <option value="vigenere">Vigenère</option>
+          <option value="railfence">Rail Fence</option>
+          <option value="atbash">Atbash</option>
+          <option value="rot13">ROT13</option>
+        </select>
+      </div>
+      <div class="field" id="c-dir-field">
+        <label for="c-dir">İşlem</label>
+        <select id="c-dir">
+          <option value="decrypt">Çöz (Decrypt)</option>
+          <option value="encrypt">Şifrele (Encrypt)</option>
+        </select>
+      </div>
+      <div class="field" id="c-key-field">
+        <label for="c-key">Anahtar (varsa)</label>
+        <input id="c-key" type="text" placeholder="Sezar: sayı · Vigenère: kelime · Rail Fence: ray sayısı">
+      </div>
+      <div class="field" id="c-lang-field">
+        <label for="c-lang">Frekans Dili (anahtarsız modda)</label>
+        <select id="c-lang">
+          <option value="en">İngilizce</option>
+          <option value="tr">Türkçe</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button type="button" class="action" id="c-run">Çalıştır</button>
+      <button type="button" class="action secondary" id="c-brute">Anahtarsız Dene (Brute-force)</button>
+      <button type="button" class="action secondary" id="c-ic">Vigenère Anahtar Uzunluğu Tahmini (IC)</button>
+      <button type="button" class="action secondary" id="c-sample">Örnek Yükle</button>
+    </div>
+
+    <div class="metric-strip" id="c-metrics" hidden>
+      <div class="metric"><div class="k">Denenen Anahtar</div><div class="v" id="c-m-tried">0</div></div>
+      <div class="metric"><div class="k">Süre</div><div class="v" id="c-m-time">0 ms</div></div>
+      <div class="metric"><div class="k">En İyi Skor</div><div class="v small" id="c-m-score">—</div></div>
+    </div>
+
+    <div id="c-single-out" class="console empty">Sonuç burada görünecek.</div>
+
+    <div id="c-brute-wrap" hidden>
+      <div class="results-table-wrap">
+        <table class="results" id="c-brute-table">
+          <thead><tr><th>Kaydırma</th><th>Çözülen Metin</th><th>Uyum Skoru</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="c-ic-wrap" hidden>
+      <div class="results-table-wrap">
+        <table class="results" id="c-ic-table">
+          <thead><tr><th>Anahtar Uzunluğu</th><th>Ortalama Çakışma İndeksi (IC)</th><th>Değerlendirme</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- AES PANEL -->
+  <section class="panel" id="panel-aes" hidden role="tabpanel">
+    <div class="panel-head">
+      <h2><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="9" rx="1.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span> AES-256 Şifre Çözücü</h2>
+      <span class="eyebrow">Modül 02 · Simetrik Deşifreleme</span>
+    </div>
+    <p class="desc">Web Crypto API (SubtleCrypto) üzerinden gerçek AES-256 deşifreleme yapar. Base64 şifreli metni, kullanılan modu (GCM veya CBC) ve anahtarı girin — anahtar ister 64 hex karakterlik ham 256-bit anahtar, ister PBKDF2 ile türetilecek bir parola olabilir.</p>
+
+    <div class="field-row">
+      <div class="field" style="grid-column: 1 / -1;">
+        <label id="a-cipher-label" for="a-cipher">Şifreli Metin (Base64)</label>
+        <textarea id="a-cipher" spellcheck="false" placeholder="Base64 formatında AES şifreli veri yapıştırın"></textarea>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="a-dir">İşlem</label>
+        <select id="a-dir">
+          <option value="decrypt">Çöz (Decrypt)</option>
+          <option value="encrypt">Şifrele (Encrypt)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="a-mode">Mod</label>
+        <select id="a-mode">
+          <option value="gcm">AES-256-GCM (IV + Tag dahil)</option>
+          <option value="cbc">AES-256-CBC (IV ayrı)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="a-keytype">Anahtar Türü</label>
+        <select id="a-keytype">
+          <option value="hex">Ham Anahtar (64 hex karakter = 256 bit)</option>
+          <option value="passphrase">Parola (PBKDF2 ile türetilir)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="a-key">Anahtar / Parola</label>
+        <input id="a-key" type="text" placeholder="64 hex karakter veya parola">
+      </div>
+    </div>
+
+    <div class="field-row" id="a-extra-row">
+      <div class="field">
+        <label for="a-iv">IV (Base64, CBC için zorunlu — GCM'de metnin başına gömülüyse boş bırakın)</label>
+        <input id="a-iv" type="text" placeholder="Base64 IV (12 byte GCM / 16 byte CBC)">
+      </div>
+      <div class="field">
+        <label for="a-salt">PBKDF2 Salt (Base64, parola modunda — boşsa sabit salt kullanılır)</label>
+        <input id="a-salt" type="text" placeholder="Base64 salt (opsiyonel)">
+      </div>
+      <div class="field">
+        <label for="a-iter">PBKDF2 İterasyon</label>
+        <input id="a-iter" type="number" value="210000" min="1000" step="1000">
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button type="button" class="action" id="a-run">Deşifre Et</button>
+      <button type="button" class="action secondary" id="a-demo">Demo Üret ve Doldur</button>
+      <button type="button" class="action secondary" id="a-copy-out">Sonucu Kopyala</button>
+    </div>
+
+    <div class="metric-strip" id="a-metrics" hidden>
+      <div class="metric"><div class="k">Durum</div><div class="v small" id="a-m-status">—</div></div>
+      <div class="metric"><div class="k">Algoritma</div><div class="v small" id="a-m-algo">—</div></div>
+      <div class="metric"><div class="k">Süre</div><div class="v" id="a-m-time">0 ms</div></div>
+    </div>
+
+    <div id="a-out" class="console empty">Çözülen düz metin burada görünecek.</div>
+  </section>
+
+  <!-- HASH / HMAC PANEL -->
+  <section class="panel" id="panel-hash" hidden role="tabpanel">
+    <div class="panel-head">
+      <h2><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14M5 15h14M10 3 7 21M17 3l-3 18"/></svg></span> Özet (Hash) &amp; HMAC Üreteci</h2>
+      <span class="eyebrow">Modül 04 · Bütünlük Doğrulama</span>
+    </div>
+    <p class="desc">Web Crypto API ile gerçek SHA-256 / SHA-384 / SHA-512 özet değeri hesaplar. Bir anahtar girerseniz, aynı verinin HMAC (mesaj doğrulama kodu) değerini de üretir — dosya bütünlüğü ve mesaj kimlik doğrulama senaryoları için kullanılabilir.</p>
+
+    <div class="field-row">
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="h-input">Girdi Metni</label>
+        <textarea id="h-input" spellcheck="false" placeholder="Özeti alınacak metni girin">TEKNOFEST 2026</textarea>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="h-algo">Algoritma</label>
+        <select id="h-algo">
+          <option value="SHA-256">SHA-256</option>
+          <option value="SHA-384">SHA-384</option>
+          <option value="SHA-512">SHA-512</option>
+          <option value="SHA-1">SHA-1 (zayıf — yalnızca karşılaştırma amaçlı)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="h-hmac-key">HMAC Anahtarı (opsiyonel)</label>
+        <input id="h-hmac-key" type="text" placeholder="Boş bırakılırsa yalnızca düz özet hesaplanır">
+      </div>
+    </div>
+
+    <div class="btnrow">
+      <button type="button" class="action" id="h-run">Özeti Hesapla</button>
+    </div>
+
+    <div class="field-row">
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="h-out-digest">Özet (Hex)</label>
+        <div id="h-out-digest" class="console empty" style="max-height:none;">Sonuç burada görünecek.</div>
+      </div>
+    </div>
+    <div class="field-row" id="h-hmac-row" hidden>
+      <div class="field" style="grid-column: 1 / -1;">
+        <label for="h-out-hmac">HMAC-<span id="h-hmac-algo-label">SHA-256</span> (Hex)</label>
+        <div id="h-out-hmac" class="console empty" style="max-height:none;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PASSWORD GENERATOR PANEL -->
+  <section class="panel" id="panel-gen" hidden role="tabpanel">
+    <div class="panel-head">
+      <h2><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span> Yüksek Hızlı Parola Üreteci</h2>
+      <span class="eyebrow">Modül 03 · CSPRNG Üretimi</span>
+    </div>
+    <p class="desc">Tarayıcının kriptografik olarak güvenli rastgele sayı üretecini (crypto.getRandomValues) kullanarak saniyede ~1200 benzersiz parola üretir. Her parola bağımsız ve öngörülemezdir.</p>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="g-type">Üretim Türü</label>
+        <select id="g-type">
+          <option value="chars">Karakter Dizisi</option>
+          <option value="passphrase">Geçiş Parolası (Diceware tarzı)</option>
+        </select>
+      </div>
+      <div class="field" id="g-len-field">
+        <label for="g-len">Uzunluk (karakter)</label>
+        <input id="g-len" type="number" value="16" min="6" max="64">
+      </div>
+      <div class="field" id="g-words-field" hidden>
+        <label for="g-words">Kelime Sayısı</label>
+        <input id="g-words" type="number" value="5" min="3" max="10">
+      </div>
+      <div class="field">
+        <label for="g-rate">Üretim Hızı (parola/saniye)</label>
+        <input id="g-rate" type="number" value="1200" min="1" max="5000">
+      </div>
+      <div class="field">
+        <label for="g-duration">Çalışma Süresi (saniye)</label>
+        <input id="g-duration" type="number" value="5" min="1" max="30">
+      </div>
+    </div>
+
+    <div class="field-row" id="g-charset-row">
+      <div class="checkrow"><input type="checkbox" id="g-upper" checked><label for="g-upper">Büyük harf (A-Z)</label></div>
+      <div class="checkrow"><input type="checkbox" id="g-lower" checked><label for="g-lower">Küçük harf (a-z)</label></div>
+      <div class="checkrow"><input type="checkbox" id="g-digit" checked><label for="g-digit">Rakam (0-9)</label></div>
+      <div class="checkrow"><input type="checkbox" id="g-symbol" checked><label for="g-symbol">Sembol (!@#$...)</label></div>
+    </div>
+
+    <div class="btnrow">
+      <button type="button" class="action" id="g-start">Üretimi Başlat</button>
+      <button type="button" class="action secondary" id="g-stop" disabled>Durdur</button>
+      <button type="button" class="action secondary" id="g-copyall">Tümünü Kopyala</button>
+      <button type="button" class="action secondary" id="g-clear">Listeyi Temizle</button>
+    </div>
+
+    <div class="metric-strip">
+      <div class="metric"><div class="k">Üretilen</div><div class="v" id="g-m-count">0</div></div>
+      <div class="metric"><div class="k">Anlık Hız</div><div class="v" id="g-m-rate">0 /sn</div></div>
+      <div class="metric"><div class="k">Geçen Süre</div><div class="v" id="g-m-elapsed">0.0 sn</div></div>
+      <div class="metric"><div class="k">Entropi / Parola</div><div class="v small" id="g-m-entropy">—</div></div>
+    </div>
+
+    <div class="pwd-grid" id="g-list"></div>
+  </section>
+
+  <footer class="note">
+    <span><strong style="color:var(--fg)">Veri gizliliği.</strong> Tüm işlemler tarayıcınızda yerel olarak çalışır; hiçbir metin veya anahtar bir sunucuya gönderilmez.</span>
+    <span><strong style="color:var(--fg)">Kapsam notu.</strong> AES deşifreleme, yalnızca doğru anahtar/parola verildiğinde düz metni açığa çıkarır — anahtarsız kaba kuvvetle AES-256 kırma matematiksel olarak uygulanabilir değildir.</span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Tabs ----------
+  var tabs = document.querySelectorAll('nav.tabs button');
+  var panels = { classic: document.getElementById('panel-classic'), aes: document.getElementById('panel-aes'), gen: document.getElementById('panel-gen'), hash: document.getElementById('panel-hash') };
+  tabs.forEach(function(btn){
+    btn.addEventListener('click', function(){
+      tabs.forEach(function(b){ b.classList.remove('active'); b.setAttribute('aria-selected','false'); });
+      btn.classList.add('active'); btn.setAttribute('aria-selected','true');
+      Object.keys(panels).forEach(function(k){ panels[k].hidden = (k !== btn.dataset.tab); });
+    });
+  });
+
+  function setHash(name){ try { location.hash = name; } catch(e){} }
+  tabs.forEach(function(btn){ btn.addEventListener('click', function(){ setHash(btn.dataset.tab); }); });
+  function applyHash(){
+    var h = (location.hash || '').replace('#','');
+    if (panels[h]) { tabs.forEach(function(b){ if (b.dataset.tab===h){ b.click(); } }); }
+  }
+  window.addEventListener('hashchange', applyHash);
+
+  // ================= CLASSIC CIPHER =================
+  var EN_FREQ = {A:8.2,B:1.5,C:2.8,D:4.3,E:12.7,F:2.2,G:2.0,H:6.1,I:7.0,J:0.15,K:0.77,L:4.0,M:2.4,N:6.7,O:7.5,P:1.9,Q:0.095,R:6.0,S:6.3,T:9.1,U:2.8,V:0.98,W:2.4,X:0.15,Y:2.0,Z:0.074};
+  var TR_FREQ = {A:11.9,B:2.8,C:1.0,D:4.7,E:8.9,F:0.4,G:1.2,H:1.1,I:8.6,J:0.03,K:4.7,L:5.7,M:3.7,N:7.2,O:2.4,P:0.8,R:6.7,S:3.0,T:3.1,U:3.4,V:0.9,Y:3.3,Z:1.5};
+
+  function scoreText(text, freq){
+    var letters = text.toUpperCase().replace(/[^A-ZÇĞİÖŞÜ]/g,'');
+    if (!letters.length) return 0;
+    var counts = {};
+    for (var i=0;i<letters.length;i++){ var ch = letters[i]; counts[ch] = (counts[ch]||0)+1; }
+    var chi = 0;
+    for (var k in freq){
+      var expected = (freq[k]/100) * letters.length;
+      var observed = counts[k] || 0;
+      if (expected > 0) chi += Math.pow(observed-expected,2)/expected;
+    }
+    return chi; // lower = better fit
+  }
+
+  function caesarShift(text, shift){
+    return text.replace(/[A-Za-z]/g, function(ch){
+      var base = ch <= 'Z' ? 65 : 97;
+      return String.fromCharCode((ch.charCodeAt(0)-base - shift + 2600) % 26 + base);
+    });
+  }
+
+  function atbash(text){
+    return text.replace(/[A-Za-z]/g, function(ch){
+      var base = ch <= 'Z' ? 65 : 97;
+      return String.fromCharCode(base + (25 - (ch.charCodeAt(0)-base)));
+    });
+  }
+
+  function vigenere(text, key, dir){
+    key = key.replace(/[^A-Za-z]/g,'').toUpperCase();
+    if (!key.length) return null;
+    var ki = 0;
+    var sign = dir === 'encrypt' ? 1 : -1;
+    return text.replace(/[A-Za-z]/g, function(ch){
+      var base = ch <= 'Z' ? 65 : 97;
+      var k = key.charCodeAt(ki % key.length) - 65;
+      ki++;
+      return String.fromCharCode((ch.charCodeAt(0)-base + sign*k + 2600) % 26 + base);
+    });
+  }
+
+  function railFenceEncrypt(text, rails){
+    if (rails < 2) return text;
+    var fence = []; for (var i=0;i<rails;i++) fence.push('');
+    var row = 0, dir = 1;
+    for (var i=0;i<text.length;i++){
+      fence[row] += text[i];
+      if (row === 0) dir = 1; else if (row === rails-1) dir = -1;
+      row += dir;
+    }
+    return fence.join('');
+  }
+  function railFenceDecrypt(text, rails){
+    if (rails < 2) return text;
+    var len = text.length;
+    var pattern = []; var row = 0, dir = 1;
+    for (var i=0;i<len;i++){
+      pattern.push(row);
+      if (row === 0) dir = 1; else if (row === rails-1) dir = -1;
+      row += dir;
+    }
+    var rowCounts = []; for (var r=0;r<rails;r++) rowCounts.push(0);
+    pattern.forEach(function(r){ rowCounts[r]++; });
+    var rowsText = []; var idx = 0;
+    for (var r=0;r<rails;r++){ rowsText.push(text.substr(idx, rowCounts[r])); idx += rowCounts[r]; }
+    var rowPos = []; for (var r=0;r<rails;r++) rowPos.push(0);
+    var out = '';
+    for (var i=0;i<len;i++){
+      var r = pattern[i];
+      out += rowsText[r][rowPos[r]];
+      rowPos[r]++;
+    }
+    return out;
+  }
+
+  function indexOfCoincidence(letters){
+    var counts = {};
+    for (var i=0;i<letters.length;i++){ counts[letters[i]] = (counts[letters[i]]||0)+1; }
+    var n = letters.length;
+    if (n < 2) return 0;
+    var sum = 0;
+    for (var k in counts){ sum += counts[k]*(counts[k]-1); }
+    return sum / (n*(n-1));
+  }
+
+  var cMethod = document.getElementById('c-method');
+  var cKeyField = document.getElementById('c-key-field');
+  var cLangField = document.getElementById('c-lang-field');
+  var cDirField = document.getElementById('c-dir-field');
+  function syncClassicFields(){
+    var m = cMethod.value;
+    cKeyField.style.display = (m === 'rot13' || m === 'atbash') ? 'none' : '';
+    cLangField.style.display = (m === 'caesar') ? '' : 'none';
+    cDirField.style.display = (m === 'rot13' || m === 'atbash') ? 'none' : '';
+    document.getElementById('c-key').placeholder = m === 'railfence' ? 'Ray sayısı (örn. 3)' : m === 'vigenere' ? 'Anahtar kelime (örn. KEY)' : 'Kaydırma sayısı (örn. 3)';
+  }
+  cMethod.addEventListener('change', syncClassicFields);
+  syncClassicFields();
+
+  document.getElementById('c-sample').addEventListener('click', function(){
+    document.getElementById('c-input').value = 'WKH TXLFN EURZQ IRA MXPSV RYHU WKH ODCB GRJ';
+    document.getElementById('c-method').value = 'caesar';
+    document.getElementById('c-key').value = '3';
+    syncClassicFields();
+  });
+
+  document.getElementById('c-run').addEventListener('click', function(){
+    var input = document.getElementById('c-input').value;
+    var method = cMethod.value;
+    var dir = document.getElementById('c-dir').value;
+    var key = document.getElementById('c-key').value.trim();
+    var out = document.getElementById('c-single-out');
+    document.getElementById('c-brute-wrap').hidden = true;
+    document.getElementById('c-ic-wrap').hidden = true;
+    document.getElementById('c-metrics').hidden = true;
+    var t0 = performance.now();
+    var result;
+    try {
+      if (method === 'caesar') {
+        var shift = parseInt(key, 10);
+        if (isNaN(shift)) { out.textContent = 'Sezar için sayısal bir anahtar (kaydırma miktarı) girin, örn. 3.'; out.classList.add('empty'); return; }
+        result = caesarShift(input, dir === 'encrypt' ? -shift : shift);
+      } else if (method === 'vigenere') {
+        if (!key) { out.textContent = 'Vigenère için bir anahtar kelime girin.'; out.classList.add('empty'); return; }
+        result = vigenere(input, key, dir);
+      } else if (method === 'railfence') {
+        var rails = parseInt(key, 10);
+        if (isNaN(rails) || rails < 2) { out.textContent = 'Rail Fence için 2 veya daha büyük bir ray sayısı girin.'; out.classList.add('empty'); return; }
+        result = dir === 'encrypt' ? railFenceEncrypt(input, rails) : railFenceDecrypt(input, rails);
+      } else if (method === 'atbash') {
+        result = atbash(input);
+      } else if (method === 'rot13') {
+        result = caesarShift(input, 13);
+      }
+    } catch(e) {
+      out.textContent = 'Hata: ' + e.message; out.classList.add('empty'); return;
+    }
+    var t1 = performance.now();
+    out.textContent = result;
+    out.classList.remove('empty');
+    document.getElementById('c-metrics').hidden = false;
+    document.getElementById('c-m-tried').textContent = '1';
+    document.getElementById('c-m-time').textContent = (t1-t0).toFixed(2) + ' ms';
+    document.getElementById('c-m-score').textContent = 'manuel anahtar';
+  });
+
+  document.getElementById('c-ic').addEventListener('click', function(){
+    var input = document.getElementById('c-input').value;
+    var letters = input.toUpperCase().replace(/[^A-Z]/g,'');
+    var out = document.getElementById('c-single-out');
+    document.getElementById('c-brute-wrap').hidden = true;
+    var icWrap = document.getElementById('c-ic-wrap');
+    var tbody = document.querySelector('#c-ic-table tbody');
+    tbody.innerHTML = '';
+    if (letters.length < 20) {
+      out.textContent = 'Güvenilir bir tahmin için en az ~20 harflik şifreli metin gerekir.';
+      out.classList.add('empty');
+      icWrap.hidden = true;
+      return;
+    }
+    out.textContent = ''; out.classList.add('empty');
+    icWrap.hidden = false;
+    var t0 = performance.now();
+    var rows = [];
+    for (var klen=1; klen<=12; klen++){
+      var groups = []; for (var g=0; g<klen; g++) groups.push('');
+      for (var i=0;i<letters.length;i++) groups[i % klen] += letters[i];
+      var total = 0;
+      groups.forEach(function(g){ total += indexOfCoincidence(g); });
+      var avgIC = total / klen;
+      rows.push({len: klen, ic: avgIC});
+    }
+    var t1 = performance.now();
+    // Natural-language plaintext has IC ~0.067; random text has IC ~0.038
+    var bestLen = rows.reduce(function(acc, r, idx){ return (idx>0 && Math.abs(r.ic-0.067) < Math.abs(rows[acc].ic-0.067)) ? idx : acc; }, 1);
+    rows.forEach(function(r, idx){
+      var tr = document.createElement('tr');
+      if (idx === bestLen) tr.className = 'best';
+      var td1 = document.createElement('td'); td1.textContent = r.len;
+      var td2 = document.createElement('td'); td2.textContent = r.ic.toFixed(4);
+      var td3 = document.createElement('td'); td3.textContent = r.ic > 0.06 ? 'Doğal metne yakın' : r.ic > 0.045 ? 'Belirsiz' : 'Rastgeleye yakın';
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      tbody.appendChild(tr);
+    });
+    document.getElementById('c-metrics').hidden = false;
+    document.getElementById('c-m-tried').textContent = '12 uzunluk';
+    document.getElementById('c-m-time').textContent = (t1-t0).toFixed(2) + ' ms';
+    document.getElementById('c-m-score').textContent = 'en olası uzunluk: ' + rows[bestLen].len;
+  });
+
+  document.getElementById('c-brute').addEventListener('click', function(){
+    var input = document.getElementById('c-input').value;
+    var lang = document.getElementById('c-lang').value;
+    var freq = lang === 'tr' ? TR_FREQ : EN_FREQ;
+    var out = document.getElementById('c-single-out');
+    out.textContent = ''; out.classList.add('empty');
+    document.getElementById('c-brute-wrap').hidden = false;
+    var tbody = document.querySelector('#c-brute-table tbody');
+    tbody.innerHTML = '';
+    var t0 = performance.now();
+    var rows = [];
+    for (var s=0; s<26; s++){
+      var text = caesarShift(input, s);
+      var sc = scoreText(text, freq);
+      rows.push({shift:s, text:text, score:sc});
+    }
+    rows.sort(function(a,b){ return a.score-b.score; });
+    var best = rows[0];
+    rows.forEach(function(r, idx){
+      var tr = document.createElement('tr');
+      if (idx===0) tr.className = 'best';
+      var td1 = document.createElement('td'); td1.textContent = r.shift;
+      var td2 = document.createElement('td'); td2.textContent = r.text; td2.className='copy-cell'; td2.title='Kopyalamak için tıklayın';
+      td2.addEventListener('click', function(){ copyText(r.text); });
+      var td3 = document.createElement('td'); td3.textContent = r.score.toFixed(1);
+      tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      tbody.appendChild(tr);
+    });
+    var t1 = performance.now();
+    document.getElementById('c-metrics').hidden = false;
+    document.getElementById('c-m-tried').textContent = '26';
+    document.getElementById('c-m-time').textContent = (t1-t0).toFixed(2) + ' ms';
+    document.getElementById('c-m-score').textContent = 'kaydırma ' + best.shift + ' (χ²=' + best.score.toFixed(1) + ')';
+  });
+
+  function copyText(text){
+    try {
+      navigator.clipboard.writeText(text).catch(function(){ fallbackCopy(text); });
+    } catch(e) { fallbackCopy(text); }
+  }
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch(e){}
+    document.body.removeChild(ta);
+  }
+
+  // ================= AES-256 (Web Crypto, real decryption) =================
+  function b64ToBytes(b64){
+    b64 = b64.replace(/\s+/g,'');
+    var bin = atob(b64);
+    var arr = new Uint8Array(bin.length);
+    for (var i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+  function hexToBytes(hex){
+    hex = hex.replace(/\s+/g,'');
+    if (hex.length % 2 !== 0) throw new Error('Hex anahtar uzunluğu çift olmalı.');
+    var arr = new Uint8Array(hex.length/2);
+    for (var i=0;i<arr.length;i++) arr[i] = parseInt(hex.substr(i*2,2),16);
+    return arr;
+  }
+  function bytesToHex(bytes){
+    return Array.prototype.map.call(bytes, function(b){ return ('0'+b.toString(16)).slice(-2); }).join('');
+  }
+  function bytesToB64(bytes){
+    var bin = '';
+    for (var i=0;i<bytes.length;i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  async function deriveKeyFromPassphrase(passphrase, saltBytes, iterations, usage, op){
+    var enc = new TextEncoder();
+    var baseKey = await crypto.subtle.importKey('raw', enc.encode(passphrase), {name:'PBKDF2'}, false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      {name:'PBKDF2', salt: saltBytes, iterations: iterations, hash:'SHA-256'},
+      baseKey,
+      {name:'AES-' + (usage==='gcm'?'GCM':'CBC'), length:256},
+      false,
+      [op]
+    );
+  }
+
+  var aDir = document.getElementById('a-dir');
+  function syncAesFields(){
+    var enc = aDir.value === 'encrypt';
+    document.getElementById('a-run').textContent = enc ? 'Şifrele' : 'Deşifre Et';
+    document.getElementById('a-cipher-label').textContent = enc ? 'Düz Metin' : 'Şifreli Metin (Base64)';
+    document.getElementById('a-cipher').placeholder = enc ? 'Şifrelenecek metni girin' : 'Base64 formatında AES şifreli veri yapıştırın';
+  }
+  aDir.addEventListener('change', syncAesFields);
+  syncAesFields();
+
+  document.getElementById('a-demo').addEventListener('click', async function(){
+    var mode = document.getElementById('a-mode').value;
+    var plaintext = 'TEKNOFEST 2026 - GERCEK AES-256 TESTI';
+    var keyBytes = crypto.getRandomValues(new Uint8Array(32));
+    var iv = crypto.getRandomValues(new Uint8Array(mode === 'gcm' ? 12 : 16));
+    var key = await crypto.subtle.importKey('raw', keyBytes, {name: mode==='gcm'?'AES-GCM':'AES-CBC'}, false, ['encrypt']);
+    var enc = new TextEncoder().encode(plaintext);
+    var cipherBuf = await crypto.subtle.encrypt({name: mode==='gcm'?'AES-GCM':'AES-CBC', iv: iv}, key, enc);
+    var cipherBytes = new Uint8Array(cipherBuf);
+    var combined;
+    if (mode === 'gcm') {
+      combined = new Uint8Array(iv.length + cipherBytes.length);
+      combined.set(iv, 0); combined.set(cipherBytes, iv.length);
+      document.getElementById('a-cipher').value = bytesToB64(combined);
+      document.getElementById('a-iv').value = '';
+    } else {
+      document.getElementById('a-cipher').value = bytesToB64(cipherBytes);
+      document.getElementById('a-iv').value = bytesToB64(iv);
+    }
+    document.getElementById('a-keytype').value = 'hex';
+    document.getElementById('a-key').value = bytesToHex(keyBytes);
+    document.getElementById('a-dir').value = 'decrypt';
+    syncAesFields();
+    var out = document.getElementById('a-out');
+    out.textContent = 'Demo oluşturuldu. Gerçek düz metin: "' + plaintext + '"\nAşağıdaki "Deşifre Et" düğmesine basarak bu gerçek AES-256 şifreli veriyi üretilen anahtarla çözün.';
+    out.classList.remove('empty');
+  });
+
+  document.getElementById('a-run').addEventListener('click', async function(){
+    var out = document.getElementById('a-out');
+    var statusEl = document.getElementById('a-m-status');
+    var algoEl = document.getElementById('a-m-algo');
+    var timeEl = document.getElementById('a-m-time');
+    document.getElementById('a-metrics').hidden = false;
+
+    var doEncrypt = aDir.value === 'encrypt';
+    var mode = document.getElementById('a-mode').value;
+    var keyType = document.getElementById('a-keytype').value;
+    var keyInput = document.getElementById('a-key').value.trim();
+    var inputText = document.getElementById('a-cipher').value;
+    var cipherB64 = inputText.trim();
+    var ivB64 = document.getElementById('a-iv').value.trim();
+    var saltB64 = document.getElementById('a-salt').value.trim();
+    var iterations = parseInt(document.getElementById('a-iter').value, 10) || 210000;
+
+    algoEl.textContent = 'AES-256-' + mode.toUpperCase();
+
+    if (!cipherB64) { out.textContent = doEncrypt ? 'Şifrelenecek düz metni girin.' : 'Şifreli metin (Base64) girin.'; out.classList.add('empty'); statusEl.textContent='Eksik veri'; return; }
+    if (!keyInput) { out.textContent = 'Anahtar veya parola girin.'; out.classList.add('empty'); statusEl.textContent='Eksik anahtar'; return; }
+
+    var t0 = performance.now();
+    try {
+      if (doEncrypt) {
+        var iv = mode === 'gcm' ? crypto.getRandomValues(new Uint8Array(12)) : (ivB64 ? b64ToBytes(ivB64) : crypto.getRandomValues(new Uint8Array(16)));
+        var cryptoKeyE;
+        if (keyType === 'hex') {
+          var keyBytesE = hexToBytes(keyInput);
+          if (keyBytesE.length !== 32) throw new Error('Ham anahtar tam olarak 32 byte (64 hex karakter) olmalı, 256-bit AES için. Girilen: ' + keyBytesE.length + ' byte.');
+          cryptoKeyE = await crypto.subtle.importKey('raw', keyBytesE, {name: mode==='gcm'?'AES-GCM':'AES-CBC'}, false, ['encrypt']);
+        } else {
+          var saltBytesE = saltB64 ? b64ToBytes(saltB64) : new TextEncoder().encode('sifre-lab-sabit-salt-v1');
+          cryptoKeyE = await deriveKeyFromPassphrase(keyInput, saltBytesE, iterations, mode, 'encrypt');
+        }
+        var plainBytes = new TextEncoder().encode(inputText);
+        var cipherBuf = await crypto.subtle.encrypt({name: mode==='gcm'?'AES-GCM':'AES-CBC', iv: iv}, cryptoKeyE, plainBytes);
+        var cipherBytesOut = new Uint8Array(cipherBuf);
+        var resultB64;
+        if (mode === 'gcm') {
+          var combinedOut = new Uint8Array(iv.length + cipherBytesOut.length);
+          combinedOut.set(iv, 0); combinedOut.set(cipherBytesOut, iv.length);
+          resultB64 = bytesToB64(combinedOut);
+          document.getElementById('a-iv').value = '';
+        } else {
+          resultB64 = bytesToB64(cipherBytesOut);
+          document.getElementById('a-iv').value = bytesToB64(iv);
+        }
+        var t1e = performance.now();
+        out.textContent = resultB64;
+        out.classList.remove('empty');
+        statusEl.textContent = 'Başarılı';
+        statusEl.style.color = 'var(--accent)';
+        timeEl.textContent = (t1e-t0).toFixed(2) + ' ms';
+        return;
+      }
+
+      var allBytes = b64ToBytes(cipherB64);
+      var ivD, cipherBytes;
+
+      if (mode === 'gcm' && !ivB64) {
+        // IV embedded at the start (first 12 bytes), as produced by the demo generator
+        ivD = allBytes.slice(0, 12);
+        cipherBytes = allBytes.slice(12);
+      } else if (ivB64) {
+        ivD = b64ToBytes(ivB64);
+        cipherBytes = allBytes;
+      } else {
+        throw new Error('CBC modu için IV (Base64) girilmesi zorunludur.');
+      }
+
+      var cryptoKey;
+      if (keyType === 'hex') {
+        var keyBytes = hexToBytes(keyInput);
+        if (keyBytes.length !== 32) throw new Error('Ham anahtar tam olarak 32 byte (64 hex karakter) olmalı, 256-bit AES için. Girilen: ' + keyBytes.length + ' byte.');
+        cryptoKey = await crypto.subtle.importKey('raw', keyBytes, {name: mode==='gcm'?'AES-GCM':'AES-CBC'}, false, ['decrypt']);
+      } else {
+        var saltBytes = saltB64 ? b64ToBytes(saltB64) : new TextEncoder().encode('sifre-lab-sabit-salt-v1');
+        cryptoKey = await deriveKeyFromPassphrase(keyInput, saltBytes, iterations, mode, 'decrypt');
+      }
+
+      var plainBuf = await crypto.subtle.decrypt({name: mode==='gcm'?'AES-GCM':'AES-CBC', iv: ivD}, cryptoKey, cipherBytes);
+      var plaintext = new TextDecoder('utf-8', {fatal:false}).decode(plainBuf);
+      var t1 = performance.now();
+
+      out.textContent = plaintext;
+      out.classList.remove('empty');
+      statusEl.textContent = 'Başarılı';
+      statusEl.style.color = 'var(--accent)';
+      timeEl.textContent = (t1-t0).toFixed(2) + ' ms';
+    } catch(e) {
+      var t1b = performance.now();
+      out.textContent = (doEncrypt ? 'Şifreleme başarısız: ' : 'Deşifreleme başarısız: ') + e.message + (doEncrypt ? '' : '\n\nBu genellikle yanlış anahtar, yanlış mod veya bozuk IV/şifreli veri anlamına gelir. GCM modunda anahtar doğrulama etiketi (tag) uyuşmazsa SubtleCrypto işlemi reddeder — bu, verinin bütünlüğünün korunduğunun kanıtıdır.');
+      out.classList.add('empty');
+      statusEl.textContent = 'Başarısız';
+      statusEl.style.color = 'var(--danger)';
+      timeEl.textContent = (t1b-t0).toFixed(2) + ' ms';
+    }
+  });
+
+  document.getElementById('a-copy-out').addEventListener('click', function(){
+    var out = document.getElementById('a-out');
+    if (out.textContent && !out.classList.contains('empty')) copyText(out.textContent);
+  });
+
+  // ================= HASH / HMAC =================
+  async function sha(algo, bytes){
+    var realAlgo = algo === 'SHA-1' ? 'SHA-1' : algo;
+    var buf = await crypto.subtle.digest(realAlgo, bytes);
+    return bytesToHex(new Uint8Array(buf));
+  }
+  async function hmac(algo, keyText, bytes){
+    var hashAlgo = algo === 'SHA-1' ? 'SHA-1' : algo;
+    var key = await crypto.subtle.importKey('raw', new TextEncoder().encode(keyText), {name:'HMAC', hash: hashAlgo}, false, ['sign']);
+    var sig = await crypto.subtle.sign('HMAC', key, bytes);
+    return bytesToHex(new Uint8Array(sig));
+  }
+
+  document.getElementById('h-run').addEventListener('click', async function(){
+    var text = document.getElementById('h-input').value;
+    var algo = document.getElementById('h-algo').value;
+    var hmacKey = document.getElementById('h-hmac-key').value;
+    var digestOut = document.getElementById('h-out-digest');
+    var hmacRow = document.getElementById('h-hmac-row');
+    var hmacOut = document.getElementById('h-out-hmac');
+    var bytes = new TextEncoder().encode(text);
+    try {
+      var digestHex = await sha(algo, bytes);
+      digestOut.textContent = digestHex;
+      digestOut.classList.remove('empty');
+      if (hmacKey) {
+        var hmacHex = await hmac(algo, hmacKey, bytes);
+        document.getElementById('h-hmac-algo-label').textContent = algo;
+        hmacOut.textContent = hmacHex;
+        hmacOut.classList.remove('empty');
+        hmacRow.hidden = false;
+      } else {
+        hmacRow.hidden = true;
+      }
+    } catch(e) {
+      digestOut.textContent = 'Hata: ' + e.message;
+      digestOut.classList.add('empty');
+      hmacRow.hidden = true;
+    }
+  });
+  document.getElementById('h-out-digest').addEventListener('click', function(){
+    if (!this.classList.contains('empty')) copyText(this.textContent);
+  });
+  document.getElementById('h-out-hmac').addEventListener('click', function(){
+    if (!this.classList.contains('empty')) copyText(this.textContent);
+  });
+
+  // ================= PASSWORD GENERATOR =================
+  var genTimer = null;
+  var genCount = 0;
+  var genStart = 0;
+  var genList = document.getElementById('g-list');
+
+  var WORDLIST = ('orman kale nehir yildiz bulut demir gumus altin kaplan kartal '+
+    'simsek firtina deniz dag tepe vadi orkide meşe palamut güneş ayva incir '+
+    'zeytin kiraz limon portakal badem findik ceviz mercan inci yakut zumrut '+
+    'elmas safir platin bakir bronz celik kristal lamba fener pusula harita '+
+    'rota liman gemi çapa yelken dalga kayık motor pervane turbin reaktör '+
+    'devre sensör modül çip devre anten sinyal frekans dalgaboyu lazer '+
+    'hologram robot drone uydu roket füze radar sonar teleskop mikroskop '+
+    'labirent anahtar kilit zincir kalkan miğfer kılıç mızrak yay ok tolga').split(' ');
+
+  function buildCharset(){
+    var upper='ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower='abcdefghijklmnopqrstuvwxyz', digit='0123456789', symbol='!@#$%^&*()-_=+[]{}<>?';
+    var cs = '';
+    if (document.getElementById('g-upper').checked) cs += upper;
+    if (document.getElementById('g-lower').checked) cs += lower;
+    if (document.getElementById('g-digit').checked) cs += digit;
+    if (document.getElementById('g-symbol').checked) cs += symbol;
+    return cs || lower;
+  }
+
+  function randomInt(maxExclusive){
+    var r = new Uint32Array(1);
+    crypto.getRandomValues(r);
+    return r[0] % maxExclusive;
+  }
+
+  function genOnePassword(charset, len){
+    var bytes = new Uint32Array(len);
+    crypto.getRandomValues(bytes);
+    var out = '';
+    for (var i=0;i<len;i++) out += charset[bytes[i] % charset.length];
+    return out;
+  }
+
+  function genOnePassphrase(wordCount){
+    var parts = [];
+    for (var i=0;i<wordCount;i++) parts.push(WORDLIST[randomInt(WORDLIST.length)]);
+    parts.push(String(randomInt(100)));
+    return parts.join('-');
+  }
+
+  var gType = document.getElementById('g-type');
+  function syncGenFields(){
+    var isPhrase = gType.value === 'passphrase';
+    document.getElementById('g-len-field').hidden = isPhrase;
+    document.getElementById('g-words-field').hidden = !isPhrase;
+    document.getElementById('g-charset-row').style.display = isPhrase ? 'none' : '';
+  }
+  gType.addEventListener('change', syncGenFields);
+  syncGenFields();
+
+  function addChip(pwd){
+    var div = document.createElement('div');
+    div.className = 'pwd-chip';
+    div.textContent = pwd;
+    div.title = 'Kopyalamak için tıklayın';
+    div.addEventListener('click', function(){ copyText(pwd); });
+    genList.insertBefore(div, genList.firstChild);
+    // cap DOM size for performance
+    while (genList.children.length > 400) genList.removeChild(genList.lastChild);
+  }
+
+  var genAll = [];
+
+  document.getElementById('g-start').addEventListener('click', function(){
+    var isPhrase = gType.value === 'passphrase';
+    var charset = buildCharset();
+    var len = Math.max(6, Math.min(64, parseInt(document.getElementById('g-len').value,10) || 16));
+    var wordCount = Math.max(3, Math.min(10, parseInt(document.getElementById('g-words').value,10) || 5));
+    var rate = Math.max(1, Math.min(5000, parseInt(document.getElementById('g-rate').value,10) || 1200));
+    var duration = Math.max(1, Math.min(30, parseInt(document.getElementById('g-duration').value,10) || 5)) * 1000;
+    var entropy = isPhrase
+      ? (Math.log2(WORDLIST.length) * wordCount + Math.log2(100)).toFixed(1)
+      : (Math.log2(charset.length) * len).toFixed(1);
+    document.getElementById('g-m-entropy').textContent = entropy + ' bit';
+
+    document.getElementById('g-start').disabled = true;
+    document.getElementById('g-stop').disabled = false;
+
+    genStart = performance.now();
+    genCount = 0;
+    genAll = [];
+    var intervalMs = 1000 / rate;
+    var batch = Math.max(1, Math.round(rate / 60)); // batch to stay smooth at high rates
+
+    genTimer = setInterval(function(){
+      for (var i=0;i<batch;i++){
+        var pwd = isPhrase ? genOnePassphrase(wordCount) : genOnePassword(charset, len);
+        genCount++;
+        genAll.push(pwd);
+        addChip(pwd);
+      }
+      var elapsed = (performance.now() - genStart) / 1000;
+      document.getElementById('g-m-count').textContent = genCount;
+      document.getElementById('g-m-elapsed').textContent = elapsed.toFixed(1) + ' sn';
+      document.getElementById('g-m-rate').textContent = Math.round(genCount/elapsed) + ' /sn';
+
+      if (performance.now() - genStart >= duration) {
+        stopGen();
+      }
+    }, intervalMs * batch);
+  });
+
+  function stopGen(){
+    if (genTimer) { clearInterval(genTimer); genTimer = null; }
+    document.getElementById('g-start').disabled = false;
+    document.getElementById('g-stop').disabled = true;
+  }
+  document.getElementById('g-stop').addEventListener('click', stopGen);
+  document.getElementById('g-copyall').addEventListener('click', function(){
+    if (genAll.length) copyText(genAll.join('\n'));
+  });
+  document.getElementById('g-clear').addEventListener('click', function(){
+    genList.innerHTML = '';
+    genCount = 0;
+    genAll = [];
+    document.getElementById('g-m-count').textContent = '0';
+    document.getElementById('g-m-rate').textContent = '0 /sn';
+    document.getElementById('g-m-elapsed').textContent = '0.0 sn';
+  });
+
+  applyHash();
+})();
+</script>
+
+</body></html>
